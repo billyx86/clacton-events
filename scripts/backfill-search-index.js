@@ -30,7 +30,7 @@ import {
   orderBy,
   query,
   startAfter,
-  updateDoc,
+  writeBatch,
 } from 'firebase/firestore';
 
 import { buildSearchIndex } from '../src/utils/searchTokens.js';
@@ -81,7 +81,12 @@ if (missing.length > 0) {
 const app = initializeApp(firebaseConfig);
 const firestore = getFirestore(app);
 
-const batchSize = 200;
+// Page through 100 docs at a time and flush each page's updates in a single
+// Firestore writeBatch (issue #31). Firestore caps writeBatch at 500 writes,
+// so a per-page flush stays well under the limit (with a defensive mid-page
+// flush if pageSize is ever raised above MAX_BATCH_WRITES).
+const pageSize = 100;
+const MAX_BATCH_WRITES = 500;
 let scanned = 0;
 let updated = 0;
 let alreadyIndexed = 0;
@@ -90,16 +95,21 @@ console.log(DRY_RUN ? 'Dry run — counting documents, no writes.' : 'Backfillin
 
 let cursor = null;
 for (;;) {
-  const constraints = [orderBy('__name__'), limit(batchSize)];
+  const constraints = [orderBy('__name__'), limit(pageSize)];
   if (cursor != null) {
     constraints.splice(1, 0, startAfter(cursor));
   }
   const snapshot = await getDocs(query(collection(firestore, 'events'), ...constraints));
-  const docsInBatch = snapshot.docs;
-  if (docsInBatch.length === 0) break;
-  cursor = docsInBatch[docsInBatch.length - 1];
+  const docsInPage = snapshot.docs;
+  if (docsInPage.length === 0) break;
+  cursor = docsInPage[docsInPage.length - 1];
 
-  for (const docSnap of docsInBatch) {
+  // Lazily allocate a batch per page so --dry-run and pages where every doc is
+  // already indexed never create or commit a batch.
+  let batch = null;
+  let pendingWrites = 0;
+
+  for (const docSnap of docsInPage) {
     scanned += 1;
     const data = docSnap.data();
     const existing = data.searchIndex;
@@ -127,17 +137,32 @@ for (;;) {
       continue;
     }
 
-    await updateDoc(doc(firestore, 'events', docSnap.id), {
+    if (batch === null) {
+      batch = writeBatch(firestore);
+    }
+    batch.update(doc(firestore, 'events', docSnap.id), {
       searchIndex: index,
     });
-    updated += 1;
+    pendingWrites += 1;
+
+    if (pendingWrites >= MAX_BATCH_WRITES) {
+      await batch.commit();
+      updated += pendingWrites;
+      batch = null;
+      pendingWrites = 0;
+    }
+  }
+
+  if (batch !== null && pendingWrites > 0) {
+    await batch.commit();
+    updated += pendingWrites;
   }
 
   if (LIMIT > 0 && scanned >= LIMIT) {
     console.log(`Stopped at --limit ${LIMIT}.`);
     break;
   }
-  if (docsInBatch.length < batchSize) break;
+  if (docsInPage.length < pageSize) break;
 }
 
 console.log(

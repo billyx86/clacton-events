@@ -1,6 +1,6 @@
 // EventForm.js
 import React, { useState, useEffect, useRef  } from 'react';
-import { collection, serverTimestamp, doc, getDoc, runTransaction, Timestamp  } from 'firebase/firestore';
+import { collection, serverTimestamp, doc, getDoc, setDoc, Timestamp } from 'firebase/firestore';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, db, storage } from '../../firebase';
 import { useNavigate } from 'react-router-dom';
@@ -200,11 +200,6 @@ const EventForm = () => {
             // Convert date string to Firestore timestamp
             const eventDate = convertDateStringToTimestamp(formData.date);
 
-            // Increment the legacy counter atomically — the old read-then-write
-            // allowed two concurrent posters to get the same id. The document
-            // ID (assigned by Firestore) remains the canonical event ID; the
-            // counter is kept only as a sort key for older listings.
-            const counterRef = doc(db, "counters", "eventCounter");
             const newEvent = {
                 ...formData,
                 location: eventLocation,
@@ -224,23 +219,12 @@ const EventForm = () => {
                 }),
             };
 
-            const newEventRef = doc(collection(db, "events"));
-
-            await runTransaction(db, async (transaction) => {
-                const counterSnap = await transaction.get(counterRef);
-                const newCount = counterSnap.exists()
-                    ? counterSnap.data().count + 1
-                    : 1;
-                // Counter doc may not exist on the very first event —
-                // create it in-transaction rather than failing with
-                // update() on a missing document.
-                if (counterSnap.exists()) {
-                    transaction.update(counterRef, { count: newCount });
-                } else {
-                    transaction.set(counterRef, { count: newCount });
-                }
-                transaction.set(newEventRef, { ...newEvent, id: newCount });
-            });
+            // issue #30: write the event directly with an auto-generated
+            // Firestore document ID (the canonical event ID). The legacy
+            // counters/eventCounter transaction and numeric `id` field are no
+            // longer written; pre-existing documents remain supported via
+            // eventUtils.toEvent's legacyId handling.
+            await setDoc(doc(collection(db, 'events')), newEvent);
 
             console.log("Event successfully listed!");
             setFormData(INITIAL_FORM_DATA); // Reset form
