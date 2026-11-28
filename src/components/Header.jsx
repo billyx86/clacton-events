@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { auth, db } from '../firebase';
 import { doc, getDoc } from 'firebase/firestore';
+import { resolveAuthorName } from '../utils/authorName';
 import '../styles/Header.css';
 
 const Header = () => {
@@ -17,28 +18,40 @@ const Header = () => {
                 getUserName(user);
             } else {
                 setUser(null);
+                setLoggedInName('');
             }
         });
 
         const getUserName = async (user) => {
-            const userRef = doc(db, "users", user.email);
-            const userSnap = await getDoc(userRef);
-    
-            if (userSnap.exists()) {
-                const { name = '', accountType } = userSnap.data();
-                // Business accounts show the full name; personal accounts
-                // show the first word (null-safe — missing name renders as
-                // empty, the button falls back to 'User').
-                setLoggedInName(
-                    accountType === "business"
-                        ? name
-                        : name.split(' ')[0]
-                );
-            
-            } else {
-                console.log("No such document!");
+            // A permission/network error must not reject silently inside the
+            // onAuthStateChanged callback — treat it like a missing document
+            // and resolve through resolveAuthorName. (issue #34)
+            let docData = null;
+            if (user.email) {
+                try {
+                    const userRef = doc(db, 'users', user.email);
+                    const userSnap = await getDoc(userRef);
+                    if (userSnap.exists()) {
+                        docData = userSnap.data();
+                    }
+                } catch (error) {
+                    console.error('Failed to read user profile document:', error);
+                }
             }
-        }
+
+            const resolvedName = resolveAuthorName(docData, user);
+            const hasDocName = Boolean(
+                docData && typeof docData.name === 'string' && docData.name.trim()
+            );
+            // Business accounts show the full name; personal accounts with a
+            // profile name show the first word. Missing/failed docs resolve
+            // via resolveAuthorName so loggedInName is always non-empty.
+            if (hasDocName && docData.accountType !== 'business') {
+                setLoggedInName(resolvedName.split(/\s+/)[0]);
+            } else {
+                setLoggedInName(resolvedName);
+            }
+        };
 
         return () => {
             unsubscribe();
@@ -50,7 +63,7 @@ const Header = () => {
             setUser(null);
             setLoggedInName('');
         }).catch((error) => {
-            console.log(error);
+            console.error('Failed to sign out:', error);
         });
     };
 
