@@ -178,7 +178,7 @@ src/
   App.jsx                  # layout
   Main.jsx                 # router
   components/
-    Header.jsx             # nav + auth-aware user menu
+    Header.jsx             # client-side nav (React Router Links, accessible mobile toggle) + auth-aware user menu
     Event.jsx              # event card
   pages/
     Home.jsx               # hero + 3 most recent events

@@ -1,4 +1,5 @@
 import React from 'react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { getDoc } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
@@ -44,7 +45,11 @@ test('business accounts display the full profile name', async () => {
     data: () => ({ name: 'Clacton Pier Co', accountType: 'business' }),
   });
 
-  render(<Header />);
+  render(
+    <MemoryRouter>
+      <Header />
+    </MemoryRouter>
+  );
   await act(async () => {
     mockAuth.cb({ uid: 'biz1', email: 'pier@example.com' });
   });
@@ -60,7 +65,11 @@ test('personal accounts display the first word of the profile name', async () =>
     data: () => ({ name: 'Jane Doe', accountType: 'personal' }),
   });
 
-  render(<Header />);
+  render(
+    <MemoryRouter>
+      <Header />
+    </MemoryRouter>
+  );
   await act(async () => {
     mockAuth.cb({ uid: 'u1', email: 'jane@example.com' });
   });
@@ -77,7 +86,11 @@ test('missing user document falls back via resolveAuthorName without console.log
     data: () => ({}),
   });
 
-  render(<Header />);
+  render(
+    <MemoryRouter>
+      <Header />
+    </MemoryRouter>
+  );
   await act(async () => {
     mockAuth.cb({ uid: 'u2', email: 'alice@example.com', displayName: 'Alice Smith' });
   });
@@ -92,7 +105,11 @@ test('failed user document read is caught, logs console.error, and falls back vi
   const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
   getDoc.mockRejectedValueOnce(new Error('permission-denied'));
 
-  render(<Header />);
+  render(
+    <MemoryRouter>
+      <Header />
+    </MemoryRouter>
+  );
   await act(async () => {
     mockAuth.cb({ uid: 'u3', email: 'bob@example.com' });
   });
@@ -115,7 +132,11 @@ test('handleSignOut logs failures via console.error rather than console.log (iss
   });
   signOut.mockRejectedValueOnce(new Error('network-error'));
 
-  render(<Header />);
+  render(
+    <MemoryRouter>
+      <Header />
+    </MemoryRouter>
+  );
   await act(async () => {
     mockAuth.cb({ uid: 'u1', email: 'jane@example.com' });
   });
@@ -134,4 +155,82 @@ test('handleSignOut logs failures via console.error rather than console.log (iss
     )
   );
   expect(consoleLogSpy).not.toHaveBeenCalled();
+});
+
+test('hamburger toggle is a button with aria-expanded/aria-controls that toggles nav visibility (issue #37)', () => {
+  render(
+    <MemoryRouter>
+      <Header />
+    </MemoryRouter>
+  );
+
+  const toggleButton = screen.getByRole('button', { name: 'Toggle navigation' });
+  const nav = screen.getByRole('navigation');
+
+  expect(toggleButton).toHaveAttribute('type', 'button');
+  expect(toggleButton).toHaveAttribute('aria-expanded', 'false');
+  expect(toggleButton).toHaveAttribute('aria-controls', 'header-nav');
+  expect(nav).toHaveAttribute('id', 'header-nav');
+  expect(nav).not.toHaveClass('show');
+
+  fireEvent.click(toggleButton);
+  expect(toggleButton).toHaveAttribute('aria-expanded', 'true');
+  expect(nav).toHaveClass('show');
+
+  fireEvent.click(toggleButton);
+  expect(toggleButton).toHaveAttribute('aria-expanded', 'false');
+  expect(nav).not.toHaveClass('show');
+});
+
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="location-probe">{location.pathname}</div>;
+}
+
+test('header links navigate in-app via React Router Link without full-page reload (issue #38)', () => {
+  render(
+    <MemoryRouter initialEntries={['/']}>
+      <Header />
+      <LocationProbe />
+    </MemoryRouter>
+  );
+
+  const eventsLink = screen.getByRole('link', { name: 'Events' });
+  expect(eventsLink).toHaveAttribute('href', '/events');
+  expect(screen.getByRole('link', { name: 'Clacton Events' })).toHaveAttribute('href', '/');
+  expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/');
+  expect(screen.getByRole('link', { name: 'About' })).toHaveAttribute('href', '/about');
+  expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/login');
+  expect(screen.getByRole('link', { name: 'Sign Up' })).toHaveAttribute('href', '/signup');
+
+  expect(screen.getByTestId('location-probe')).toHaveTextContent('/');
+
+  fireEvent.click(eventsLink);
+
+  expect(screen.getByTestId('location-probe')).toHaveTextContent('/events');
+});
+
+test('signed-in Profile link navigates in-app to /profile via React Router Link (issue #38)', async () => {
+  getDoc.mockResolvedValueOnce({
+    exists: () => true,
+    data: () => ({ name: 'Jane Doe', accountType: 'personal' }),
+  });
+
+  render(
+    <MemoryRouter initialEntries={['/']}>
+      <Header />
+      <LocationProbe />
+    </MemoryRouter>
+  );
+
+  await act(async () => {
+    mockAuth.cb({ uid: 'u1', email: 'jane@example.com' });
+  });
+
+  const profileLink = await screen.findByRole('link', { name: 'Profile' });
+  expect(profileLink).toHaveAttribute('href', '/profile');
+
+  fireEvent.click(profileLink);
+
+  expect(screen.getByTestId('location-probe')).toHaveTextContent('/profile');
 });
