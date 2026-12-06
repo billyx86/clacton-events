@@ -135,3 +135,24 @@ test('handleSignOut logs failures via console.error rather than console.log (iss
   );
   expect(consoleLogSpy).not.toHaveBeenCalled();
 });
+
+test('hamburger toggle is a button with aria-expanded/aria-controls that toggles nav visibility (issue #37)', () => {
+  render(<Header />);
+
+  const toggleButton = screen.getByRole('button', { name: 'Toggle navigation' });
+  const nav = screen.getByRole('navigation');
+
+  expect(toggleButton).toHaveAttribute('type', 'button');
+  expect(toggleButton).toHaveAttribute('aria-expanded', 'false');
+  expect(toggleButton).toHaveAttribute('aria-controls', 'header-nav');
+  expect(nav).toHaveAttribute('id', 'header-nav');
+  expect(nav).not.toHaveClass('show');
+
+  fireEvent.click(toggleButton);
+  expect(toggleButton).toHaveAttribute('aria-expanded', 'true');
+  expect(nav).toHaveClass('show');
+
+  fireEvent.click(toggleButton);
+  expect(toggleButton).toHaveAttribute('aria-expanded', 'false');
+  expect(nav).not.toHaveClass('show');
+});

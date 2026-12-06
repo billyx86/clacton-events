@@ -78,13 +78,20 @@ const Header = () => {
     return (
         <div className="header">
             <div className="header-container">
-                <div className="menu-icon" onClick={toggleNav}>
+                <button
+                    type="button"
+                    className="menu-icon"
+                    aria-expanded={isNavVisible}
+                    aria-controls="header-nav"
+                    aria-label="Toggle navigation"
+                    onClick={toggleNav}
+                >
                     <span>☰</span>
-                </div>
+                </button>
                 <div className="logo">
                     <p><a href="/">Clacton Events</a></p>
                 </div>
-                <nav className={`nav ${isNavVisible ? 'show' : ''}`}>
+                <nav id="header-nav" className={`nav ${isNavVisible ? 'show' : ''}`}>
                     <ul>
                         <li><a href="/">Home</a></li>
                         <li><a href="/events">Events</a></li>
