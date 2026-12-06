@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { auth, db } from '../firebase';
 import { doc, getDoc } from 'firebase/firestore';
@@ -89,13 +90,13 @@ const Header = () => {
                     <span>☰</span>
                 </button>
                 <div className="logo">
-                    <p><a href="/">Clacton Events</a></p>
+                    <p><Link to="/">Clacton Events</Link></p>
                 </div>
                 <nav id="header-nav" className={`nav ${isNavVisible ? 'show' : ''}`}>
                     <ul>
-                        <li><a href="/">Home</a></li>
-                        <li><a href="/events">Events</a></li>
-                        <li><a href="/about">About</a></li>
+                        <li><Link to="/">Home</Link></li>
+                        <li><Link to="/events">Events</Link></li>
+                        <li><Link to="/about">About</Link></li>
                     </ul>
                 </nav>
                 <div className="auth-buttons">
@@ -105,15 +106,15 @@ const Header = () => {
                                 {loggedInName ? `${loggedInName}` : 'User'}
                             </button>
                                 <div className={`dropdown ${showDropdown ? 'show' : ''}`}>
-                                    <a href="/profile">Profile</a>
+                                    <Link to="/profile">Profile</Link>
                                     {/*<a href="/account-settings">Account Settings</a>*/}
                                     <button type="button" onClick={handleSignOut}>Log Out</button>
                                 </div>
                         </div>
                     ) : (
                         <>
-                            <a className="login-signup-buttons" href="/login">Log in</a>
-                            <a className="login-signup-buttons" href="/signup">Sign Up</a>
+                            <Link className="login-signup-buttons" to="/login">Log in</Link>
+                            <Link className="login-signup-buttons" to="/signup">Sign Up</Link>
                         </>
                     )}
                 </div>
