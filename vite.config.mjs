@@ -44,7 +44,7 @@ export default defineConfig({
     // here — see firebase/firestore.rules.test.js.
     globals: true,
     environment: 'jsdom',
-    include: ['src/**/*.test.{js,jsx}'],
+    include: ['src/**/*.test.{js,jsx}', 'scripts/*.test.js'],
     setupFiles: './src/setupTests.js',
   },
 });
