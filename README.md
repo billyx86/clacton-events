@@ -195,7 +195,10 @@ src/
     authorName.js          # resolves the non-empty event author (issue #12)
     authorName.test.js     # unit tests for the author resolver
   scripts/
-    backfill-search-index.js  # one-off searchIndex backfill (#26)
+    backfill-search-index.js       # one-off searchIndex backfill (#26)
+    backfill-search-index.test.js  # Vitest coverage (mocked Firebase)
+    delete-counter.js              # one-off counter deletion (#39)
+    delete-counter.test.js         # Vitest coverage
 firebase/
   firestore.rules          # Firestore security rules
   firestore.rules.test.js  # rules tests (run against the emulator)
