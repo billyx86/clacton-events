@@ -169,6 +169,16 @@ npm test           # unit tests (Vitest)
 npm run build      # production build
 ```
 
+### Maintenance scripts
+
+One-off Firestore scripts in `scripts/` default to dry-run (no writes); pass
+`--apply` to write or delete:
+
+```bash
+node scripts/backfill-search-index.js          # dry-run (default); pass --apply to write (optional --limit N)
+node scripts/delete-counter.js                 # dry-run (default); pass --apply to delete counters/eventCounter
+```
+
 ## Project structure
 
 ```
