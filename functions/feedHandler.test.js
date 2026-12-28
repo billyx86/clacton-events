@@ -176,18 +176,22 @@ describe('handleFeedRequest', () => {
     const res = makeRes();
     await handleFeedRequest({ method: 'OPTIONS' }, res);
     expect(res.statusCode).toBe(204);
+    expect(res.headers['Access-Control-Allow-Origin']).toBe('*');
     expect(res.headers['Access-Control-Allow-Methods']).toBe('GET, OPTIONS');
+    expect(res.headers['Cache-Control']).toBeUndefined();
   });
 
-  test('non-GET methods return 405 with an Allow header', async () => {
+  test('non-GET methods return 405 with an Allow header and non-cacheable Cache-Control (#44)', async () => {
     const res = makeRes();
     await handleFeedRequest({ method: 'POST' }, res);
     expect(res.statusCode).toBe(405);
     expect(res.headers.Allow).toBe('GET, OPTIONS');
+    expect(res.headers['Cache-Control']).toBe('no-store');
+    expect(res.headers['Access-Control-Allow-Origin']).toBeUndefined();
     expect(JSON.parse(res.body).error).toMatch(/method not allowed/i);
   });
 
-  test('a Firestore failure is surfaced as a 500 with a JSON error', async () => {
+  test('a Firestore failure is surfaced as a 500 with a JSON error and non-cacheable Cache-Control (#44)', async () => {
     state.failWith = 'boom';
     const res = makeRes();
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -196,6 +200,8 @@ describe('handleFeedRequest', () => {
     expect(res.headers['Content-Type']).toBe(
       'application/json; charset=utf-8'
     );
+    expect(res.headers['Cache-Control']).toBe('no-store');
+    expect(res.headers['Access-Control-Allow-Origin']).toBeUndefined();
     expect(JSON.parse(res.body).error).toMatch(/failed to build/i);
     expect(spy).toHaveBeenCalled();
     spy.mockRestore();
