@@ -11,9 +11,12 @@
  *
  * Usage (from the repo root, with .env present):
  *
- *   node scripts/backfill-search-index.js            # all documents
- *   node scripts/backfill-search-index.js --dry-run  # count only, no writes
- *   node scripts/backfill-search-index.js --limit 50 # stop after 50 docs
+ *   node scripts/backfill-search-index.js                     # dry run (default): count only, no writes
+ *   node scripts/backfill-search-index.js --dry-run           # explicit dry run (no-op, same as default)
+ *   node scripts/backfill-search-index.js --apply             # write searchIndex to unindexed documents
+ *   node scripts/backfill-search-index.js --apply --limit 50  # stop after 50 documents
+ *
+ * Dry-run is the default (issue #42); pass `--apply` to write to Firestore.
  *
  * Idempotent: documents that already carry a non-empty searchIndex are
  * skipped, so re-running is a no-op. Firestore has no field-existence
@@ -54,7 +57,10 @@ try {
   // No .env file — fall through and the missing-var check below reports it.
 }
 
-const DRY_RUN = process.argv.includes('--dry-run');
+// Issue #42: dry-run is the default; require explicit --apply to write
+// (--dry-run remains accepted as an explicit no-op override).
+const APPLY = process.argv.includes('--apply') && !process.argv.includes('--dry-run');
+const DRY_RUN = !APPLY;
 const limitFlag = process.argv.indexOf('--limit');
 const LIMIT = limitFlag !== -1 ? Number(process.argv[limitFlag + 1]) : 0;
 
@@ -95,7 +101,8 @@ console.log(DRY_RUN ? 'Dry run — counting documents, no writes.' : 'Backfillin
 
 let cursor = null;
 for (;;) {
-  const constraints = [orderBy('__name__'), limit(pageSize)];
+  const fetchSize = LIMIT > 0 ? Math.min(pageSize, LIMIT - scanned) : pageSize;
+  const constraints = [orderBy('__name__'), limit(fetchSize)];
   if (cursor != null) {
     constraints.splice(1, 0, startAfter(cursor));
   }
@@ -104,12 +111,15 @@ for (;;) {
   if (docsInPage.length === 0) break;
   cursor = docsInPage[docsInPage.length - 1];
 
-  // Lazily allocate a batch per page so --dry-run and pages where every doc is
+  // Lazily allocate a batch per page so dry-run and pages where every doc is
   // already indexed never create or commit a batch.
   let batch = null;
   let pendingWrites = 0;
 
   for (const docSnap of docsInPage) {
+    // Issue #42: enforce --limit per document inside the page loop so
+    // neither dry-run scans nor committed writes can exceed the cap.
+    if (LIMIT > 0 && scanned >= LIMIT) break;
     scanned += 1;
     const data = docSnap.data();
     const existing = data.searchIndex;
@@ -137,6 +147,8 @@ for (;;) {
       continue;
     }
 
+    if (LIMIT > 0 && updated + pendingWrites >= LIMIT) break;
+
     if (batch === null) {
       batch = writeBatch(firestore);
     }
@@ -162,7 +174,7 @@ for (;;) {
     console.log(`Stopped at --limit ${LIMIT}.`);
     break;
   }
-  if (docsInPage.length < pageSize) break;
+  if (docsInPage.length < fetchSize) break;
 }
 
 console.log(

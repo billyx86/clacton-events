@@ -183,6 +183,28 @@ describe('scripts/backfill-search-index.js', () => {
     expect(mocks.initializeApp).not.toHaveBeenCalled();
   });
 
+  test('defaults to dry-run (no writes) when --apply is not passed (#42)', async () => {
+    setValidEnv();
+    mocks.getDocs.mockResolvedValueOnce({
+      docs: [
+        makeDocSnap('evt-1', {
+          content: 'Mustermann concert',
+          shortDescription: 'line1',
+          longDescription: 'line2',
+          location: 'Town Square',
+        }),
+      ],
+    });
+
+    await import('./backfill-search-index.js');
+
+    const logs = logSpy.mock.calls.map((args) => args.join(' ')).join('\n');
+    expect(logs).toContain('Dry run');
+    expect(logs).toContain('[dry-run] would index');
+    expect(logs).toContain('Done. scanned=1 updated=0 already-indexed=0 (dry run)');
+    expect(mocks.writeBatch).not.toHaveBeenCalled();
+  });
+
   test('--dry-run logs documents that would be indexed without creating a writeBatch', async () => {
     setValidEnv();
     process.argv = ['node', 'scripts/backfill-search-index.js', '--dry-run'];
@@ -205,9 +227,9 @@ describe('scripts/backfill-search-index.js', () => {
     expect(mocks.writeBatch).not.toHaveBeenCalled();
   });
 
-  test('batches updates for unindexed docs in a full 100-doc page and skips indexed docs', async () => {
+  test('batches updates for unindexed docs in a full 100-doc page and skips indexed docs when --apply is passed', async () => {
     setValidEnv();
-    process.argv = ['node', 'scripts/backfill-search-index.js', '--limit', '0'];
+    process.argv = ['node', 'scripts/backfill-search-index.js', '--apply', '--limit', '0'];
 
     const fullPageDocs = [
       makeDocSnap('evt-0', {
@@ -270,7 +292,7 @@ describe('scripts/backfill-search-index.js', () => {
     expect(logs).toContain('Done. scanned=100 updated=2 already-indexed=98');
   });
 
-  test('stops after completing the page when --limit is reached', async () => {
+  test('stops at the limit within the page (#42)', async () => {
     setValidEnv();
     process.argv = ['node', 'scripts/backfill-search-index.js', '--limit', '2'];
 
@@ -286,7 +308,33 @@ describe('scripts/backfill-search-index.js', () => {
 
     const logs = logSpy.mock.calls.map((args) => args.join(' ')).join('\n');
     expect(logs).toContain('Stopped at --limit 2.');
-    expect(logs).toContain('Done. scanned=3 updated=0 already-indexed=3');
+    expect(logs).toContain('Done. scanned=2 updated=0 already-indexed=2 (dry run)');
+    expect(mocks.getDocs).toHaveBeenCalledTimes(1);
+  });
+
+  test('--apply with --limit bounds writes mid-page and does not commit beyond the limit (#42)', async () => {
+    setValidEnv();
+    process.argv = ['node', 'scripts/backfill-search-index.js', '--apply', '--limit', '2'];
+
+    const fourUnindexedDocs = [
+      makeDocSnap('evt-1', { content: 'Event One', location: 'Pier' }),
+      makeDocSnap('evt-2', { content: 'Event Two', location: 'Beach' }),
+      makeDocSnap('evt-3', { content: 'Event Three', location: 'Town' }),
+      makeDocSnap('evt-4', { content: 'Event Four', location: 'Park' }),
+    ];
+
+    mocks.getDocs.mockResolvedValueOnce({ docs: fourUnindexedDocs });
+
+    await import('./backfill-search-index.js');
+
+    expect(mocks.writeBatch).toHaveBeenCalledTimes(1);
+    const [batch] = mocks.state.batches;
+    expect(batch.update).toHaveBeenCalledTimes(2);
+    expect(batch.commit).toHaveBeenCalledTimes(1);
+
+    const logs = logSpy.mock.calls.map((args) => args.join(' ')).join('\n');
+    expect(logs).toContain('Stopped at --limit 2.');
+    expect(logs).toContain('Done. scanned=2 updated=2 already-indexed=0');
     expect(mocks.getDocs).toHaveBeenCalledTimes(1);
   });
 });
