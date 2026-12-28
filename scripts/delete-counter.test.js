@@ -139,6 +139,20 @@ describe('scripts/delete-counter.js', () => {
     expect(mocks.initializeApp).not.toHaveBeenCalled();
   });
 
+  test('defaults to dry-run without calling deleteDoc when --apply is not passed (#42)', async () => {
+    setValidEnv();
+    mocks.getDoc.mockResolvedValueOnce({ exists: () => true });
+
+    await import('./delete-counter.js');
+
+    expect(mocks.getDoc).toHaveBeenCalledTimes(1);
+    expect(mocks.deleteDoc).not.toHaveBeenCalled();
+
+    const logs = logSpy.mock.calls.map((args) => args.join(' ')).join('\n');
+    expect(logs).toContain('[dry-run]');
+    expect(logs).toContain('would delete');
+  });
+
   test('--dry-run with existing counter logs intent without calling deleteDoc', async () => {
     setValidEnv();
     process.argv = ['node', 'scripts/delete-counter.js', '--dry-run'];
@@ -172,8 +186,9 @@ describe('scripts/delete-counter.js', () => {
     expect(logs).toContain('already missing');
   });
 
-  test('deletes counters/eventCounter when present and not in --dry-run mode', async () => {
+  test('deletes counters/eventCounter and logs target project when --apply is passed (#42)', async () => {
     setValidEnv();
+    process.argv = ['node', 'scripts/delete-counter.js', '--apply'];
     mocks.getDoc.mockResolvedValueOnce({ exists: () => true });
 
     await import('./delete-counter.js');
@@ -184,6 +199,9 @@ describe('scripts/delete-counter.js', () => {
     );
 
     const logs = logSpy.mock.calls.map((args) => args.join(' ')).join('\n');
+    expect(logs).toContain(
+      `[apply] deleting counters/eventCounter in project ${VALID_ENV.REACT_APP_FIREBASE_PROJECT_ID}`
+    );
     expect(logs).toContain('Deleted counters/eventCounter.');
   });
 });
