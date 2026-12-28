@@ -38,13 +38,13 @@ export default defineConfig({
     },
   },
   test: {
-    // Vitest picks up *.test.js(x) in src/. globals: true keeps the
-    // existing describe/test/expect style (ported from Jest) unchanged.
-    // The Firestore rules tests (firebase/) run against the emulator, not
-    // here — see firebase/firestore.rules.test.js.
+    // Vitest picks up *.test.js(x) in src/ and scripts/ (issue #43).
+    // globals: true keeps the existing describe/test/expect style (ported
+    // from Jest) unchanged. The Firestore rules tests (firebase/) run
+    // against the emulator, not here — see firebase/firestore.rules.test.js.
     globals: true,
     environment: 'jsdom',
-    include: ['src/**/*.test.{js,jsx}', 'scripts/*.test.js'],
+    include: ['src/**/*.test.{js,jsx}', 'scripts/**/*.test.js'],
     setupFiles: './src/setupTests.js',
   },
 });
