@@ -49,33 +49,39 @@ export const buildFeedResponse = async ({
  * and other Clacton sites can fetch it directly from a browser or server.
  */
 export const handleFeedRequest = (req, res) => {
-  res.set('Access-Control-Allow-Origin', '*');
-  res.set('Cache-Control', 'public, max-age=300');
-
   if (req.method === 'OPTIONS') {
+    res.set('Access-Control-Allow-Origin', '*');
     res.set('Access-Control-Allow-Methods', 'GET, OPTIONS');
     res.set('Access-Control-Allow-Headers', '*');
     res.status(204).send('');
     return Promise.resolve();
   }
   if (req.method !== 'GET') {
-    res.status(405).set('Allow', 'GET, OPTIONS').send(
-      JSON.stringify({ error: 'Method not allowed. Use GET.' })
-    );
+    // Issue #44: error responses must not be publicly cached.
+    res
+      .set('Cache-Control', 'no-store')
+      .set('Allow', 'GET, OPTIONS')
+      .status(405)
+      .send(JSON.stringify({ error: 'Method not allowed. Use GET.' }));
     return Promise.resolve();
   }
 
   // Resolve the origin lazily so tests can stub buildFeedResponse.
   return buildFeedResponse()
     .then((feed) => {
+      // Issue #44: set CORS and public Cache-Control only on successful 200 responses.
       res
+        .set('Access-Control-Allow-Origin', '*')
+        .set('Cache-Control', 'public, max-age=300')
         .set('Content-Type', 'application/json; charset=utf-8')
         .status(200)
         .send(JSON.stringify(feed));
     })
     .catch((err) => {
       console.error('publicEventsFeed failed:', err);
+      // Issue #44: never allow 500 error responses to be publicly cached.
       res
+        .set('Cache-Control', 'no-store')
         .set('Content-Type', 'application/json; charset=utf-8')
         .status(500)
         .send(JSON.stringify({ error: 'Failed to build the event feed.' }));
