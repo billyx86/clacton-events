@@ -127,8 +127,38 @@ EU deployments. The response is cached for 5 minutes.)
   `javascript:`, `data:` and relative values become `''` (the same
   bar the app applies to `websiteUrl`).
 - The `url` field is built from the `EVENTS_SITE_ORIGIN` env var on the
-  function (e.g. `https://clacton-events.web.app`); leave it unset and
-  `url` is `''`.
+  function (e.g. `https://clacton-events.web.app`). When
+  `EVENTS_SITE_ORIGIN` is unset, the feed still builds and every entry's
+  `url` is `''` (present as an empty string) — pinned by
+  `functions/feedHandler.test.js` (#47).
+
+### Caching, CORS and error paths
+
+- **Caching:**
+  - Successful `200` responses carry `Cache-Control: public, max-age=300`
+    (5 minutes) and `Content-Type: application/json; charset=utf-8`.
+  - Error responses (`405` and `500`) carry `Cache-Control: no-store` so
+    intermediaries never cache failures.
+- **CORS:**
+  - Successful `200` responses carry `Access-Control-Allow-Origin: *`.
+  - `OPTIONS` preflight requests return `204` with
+    `Access-Control-Allow-Origin: *`,
+    `Access-Control-Allow-Methods: GET, OPTIONS`, and
+    `Access-Control-Allow-Headers: *`.
+- **Error paths:**
+  - Non-`GET`/`OPTIONS` methods return `405` with `Allow: GET, OPTIONS`,
+    `Cache-Control: no-store`, no CORS header, and JSON
+    `{"error":"Method not allowed. Use GET."}`.
+  - A Firestore failure returns `500` with
+    `Content-Type: application/json; charset=utf-8`,
+    `Cache-Control: no-store`, no CORS header, and JSON
+    `{"error":"Failed to build the event feed."}`.
+
+### Quick check with curl
+
+```bash
+curl -i https://<region>-<project>.cloudfunctions.net/publicEventsFeed
+```
 
 ### Deploying the function
 
@@ -172,7 +202,10 @@ npm run build      # production build
 ### Maintenance scripts
 
 One-off Firestore scripts in `scripts/` default to dry-run (no writes); pass
-`--apply` to write or delete:
+`--apply` to write or delete. Both maintenance scripts import
+`loadFirebaseConfig()` from `scripts/lib/firebase-config.js` to load `.env`
+and validate the `REACT_APP_FIREBASE_*` environment variables before
+initializing Firebase:
 
 ```bash
 node scripts/backfill-search-index.js          # dry-run (default); pass --apply to write (optional --limit N)
@@ -205,6 +238,8 @@ src/
     authorName.js          # resolves the non-empty event author (issue #12)
     authorName.test.js     # unit tests for the author resolver
 scripts/
+  lib/
+    firebase-config.js           # shared .env + Firebase config loader (#46)
   backfill-search-index.js       # one-off searchIndex backfill (#26; dry-run default, --apply to write)
   backfill-search-index.test.js  # Vitest coverage (mocked Firebase)
   delete-counter.js              # one-off counter deletion (#39; dry-run default, --apply to delete)

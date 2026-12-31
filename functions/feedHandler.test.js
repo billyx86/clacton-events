@@ -148,6 +148,30 @@ describe('buildFeedResponse', () => {
     expect(feed.events[0].url).toBe('https://override.example.org/events/9');
   });
 
+  test('builds the feed with empty url strings when EVENTS_SITE_ORIGIN is unset (#47)', async () => {
+    const previousOrigin = process.env.EVENTS_SITE_ORIGIN;
+    delete process.env.EVENTS_SITE_ORIGIN;
+    try {
+      state.docs = [
+        upcomingDoc('1', '2030-06-01T00:00:00Z'),
+        upcomingDoc('2', '2030-07-01T00:00:00Z'),
+      ];
+      const feed = await buildFeedResponse();
+
+      expect(feed.events).toHaveLength(2);
+      expect(feed.events.map((e) => e.id)).toEqual(['1', '2']);
+      for (const event of feed.events) {
+        expect(event.url).toBe('');
+      }
+    } finally {
+      if (previousOrigin === undefined) {
+        delete process.env.EVENTS_SITE_ORIGIN;
+      } else {
+        process.env.EVENTS_SITE_ORIGIN = previousOrigin;
+      }
+    }
+  });
+
   test('returns an empty feed when there are no upcoming events', async () => {
     state.docs = [];
     const feed = await buildFeedResponse();
