@@ -127,8 +127,10 @@ EU deployments. The response is cached for 5 minutes.)
   `javascript:`, `data:` and relative values become `''` (the same
   bar the app applies to `websiteUrl`).
 - The `url` field is built from the `EVENTS_SITE_ORIGIN` env var on the
-  function (e.g. `https://clacton-events.web.app`); leave it unset and
-  `url` is `''`.
+  function (e.g. `https://clacton-events.web.app`). When
+  `EVENTS_SITE_ORIGIN` is unset, the feed still builds and every entry's
+  `url` is `''` (present as an empty string) — pinned by
+  `functions/feedHandler.test.js` (#47).
 
 ### Deploying the function
 
