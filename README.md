@@ -132,6 +132,34 @@ EU deployments. The response is cached for 5 minutes.)
   `url` is `''` (present as an empty string) — pinned by
   `functions/feedHandler.test.js` (#47).
 
+### Caching, CORS and error paths
+
+- **Caching:**
+  - Successful `200` responses carry `Cache-Control: public, max-age=300`
+    (5 minutes) and `Content-Type: application/json; charset=utf-8`.
+  - Error responses (`405` and `500`) carry `Cache-Control: no-store` so
+    intermediaries never cache failures.
+- **CORS:**
+  - Successful `200` responses carry `Access-Control-Allow-Origin: *`.
+  - `OPTIONS` preflight requests return `204` with
+    `Access-Control-Allow-Origin: *`,
+    `Access-Control-Allow-Methods: GET, OPTIONS`, and
+    `Access-Control-Allow-Headers: *`.
+- **Error paths:**
+  - Non-`GET`/`OPTIONS` methods return `405` with `Allow: GET, OPTIONS`,
+    `Cache-Control: no-store`, no CORS header, and JSON
+    `{"error":"Method not allowed. Use GET."}`.
+  - A Firestore failure returns `500` with
+    `Content-Type: application/json; charset=utf-8`,
+    `Cache-Control: no-store`, no CORS header, and JSON
+    `{"error":"Failed to build the event feed."}`.
+
+### Quick check with curl
+
+```bash
+curl -i https://<region>-<project>.cloudfunctions.net/publicEventsFeed
+```
+
 ### Deploying the function
 
 ```bash
