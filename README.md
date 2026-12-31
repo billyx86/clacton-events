@@ -172,7 +172,10 @@ npm run build      # production build
 ### Maintenance scripts
 
 One-off Firestore scripts in `scripts/` default to dry-run (no writes); pass
-`--apply` to write or delete:
+`--apply` to write or delete. Both maintenance scripts import
+`loadFirebaseConfig()` from `scripts/lib/firebase-config.js` to load `.env`
+and validate the `REACT_APP_FIREBASE_*` environment variables before
+initializing Firebase:
 
 ```bash
 node scripts/backfill-search-index.js          # dry-run (default); pass --apply to write (optional --limit N)
@@ -205,6 +208,8 @@ src/
     authorName.js          # resolves the non-empty event author (issue #12)
     authorName.test.js     # unit tests for the author resolver
 scripts/
+  lib/
+    firebase-config.js           # shared .env + Firebase config loader (#46)
   backfill-search-index.js       # one-off searchIndex backfill (#26; dry-run default, --apply to write)
   backfill-search-index.test.js  # Vitest coverage (mocked Firebase)
   delete-counter.js              # one-off counter deletion (#39; dry-run default, --apply to delete)
